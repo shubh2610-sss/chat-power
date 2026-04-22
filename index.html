@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Chat App</title>
+
+  <style>
+    body {
+      font-family: Arial;
+      background: #e5ddd5;
+      margin: 0;
+    }
+
+    .container {
+      width: 350px;
+      margin: auto;
+      background: white;
+      height: 600px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      background: #075E54;
+      color: white;
+      padding: 15px;
+      text-align: center;
+      font-weight: bold;
+    }
+
+    .search {
+      padding: 10px;
+      background: #f0f0f0;
+    }
+
+    .search input {
+      width: 100%;
+      padding: 8px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+    }
+
+    .userList {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .user {
+      padding: 10px;
+      border-bottom: 1px solid #ddd;
+      cursor: pointer;
+    }
+
+    .user:hover {
+      background: #f5f5f5;
+    }
+
+    .chatScreen {
+      display: none;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      background: #efeae2;
+    }
+
+    .msg {
+      margin: 5px 0;
+      padding: 8px;
+      background: white;
+      border-radius: 5px;
+    }
+
+    .myMsg {
+      background: #dcf8c6;
+      text-align: right;
+    }
+
+    .inputArea {
+      display: flex;
+      padding: 10px;
+      background: #f0f0f0;
+    }
+
+    .inputArea input {
+      flex: 1;
+      padding: 10px;
+      border-radius: 20px;
+      border: 1px solid #ccc;
+    }
+
+    button {
+      margin-left: 5px;
+      padding: 10px;
+      border: none;
+      background: #25D366;
+      color: white;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+  </style>
+</head>
+
+<body>
+
+<!-- Name Page -->
+<div id="namePage" style="text-align:center; margin-top:50px;">
+  <h2>Enter Your Name</h2>
+  <input id="nameInput" placeholder="Your name"><br><br>
+  <button onclick="startApp()">Start</button>
+</div>
+
+<!-- App -->
+<div id="app" class="container" style="display:none;">
+
+  <div class="header" id="myName"></div>
+
+  <!-- Search -->
+  <div class="search">
+    <input id="searchUser" placeholder="Search user..." oninput="searchUsers()">
+  </div>
+
+  <!-- Users -->
+  <div id="userList" class="userList"></div>
+
+  <!-- Chat Screen -->
+  <div id="chatScreen" class="chatScreen">
+    <div class="header" id="chatHeader"></div>
+
+    <div id="messages" class="messages"></div>
+
+    <div class="inputArea">
+      <input id="message" placeholder="Type message">
+      <button onclick="sendMessage()">➤</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- Firebase v8 -->
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+<script>
+var firebaseConfig = {
+  apiKey: "AIzaSyD4H1VOX9i08GAQPz1jVOgrZAhksZpd9M0",
+  authDomain: "chat-26-4ccd5.firebaseapp.com",
+  databaseURL: "https://chat-26-4ccd5-default-rtdb.firebaseio.com",
+  projectId: "chat-26-4ccd5",
+  storageBucket: "chat-26-4ccd5.firebasestorage.app",
+  messagingSenderId: "604129749478",
+  appId: "1:604129749478:web:962fefe698d162753b8e27"
+};
+
+firebase.initializeApp(firebaseConfig);
+var db = firebase.database();
+
+let currentUser = "";
+let currentChatUser = "";
+
+// Start App
+function startApp() {
+  let name = nameInput.value.trim();
+
+  if(name == "") {
+    alert("Enter name ❌");
+    return;
+  }
+
+  currentUser = name;
+
+  db.ref("users/" + name).set({
+    online: true
+  });
+
+  namePage.style.display = "none";
+  app.style.display = "flex";
+  myName.innerText = "@" + name;
+
+  loadUsers();
+}
+
+// Load Users
+function loadUsers() {
+  db.ref("users").on("value", snap => {
+    let users = snap.val();
+    let html = "";
+
+    for(let u in users) {
+      if(u !== currentUser) {
+        html += `<div class="user" onclick="openChat('${u}')">🧑 ${u}</div>`;
+      }
+    }
+
+    userList.innerHTML = html;
+  });
+}
+
+// Search Users
+function searchUsers() {
+  let input = searchUser.value.toLowerCase();
+
+  db.ref("users").once("value", snap => {
+    let users = snap.val();
+    let html = "";
+
+    for(let u in users) {
+      if(u.toLowerCase().includes(input) && u !== currentUser) {
+        html += `<div class="user" onclick="openChat('${u}')">🔍 ${u}</div>`;
+      }
+    }
+
+    userList.innerHTML = html;
+  });
+}
+
+// Chat ID
+function getChatId(u1, u2) {
+  return u1 < u2 ? u1 + "_" + u2 : u2 + "_" + u1;
+}
+
+// Open Chat
+function openChat(user) {
+  currentChatUser = user;
+  chatScreen.style.display = "flex";
+  chatHeader.innerText = "@" + user;
+  messages.innerHTML = "";
+
+  let chatId = getChatId(currentUser, user);
+
+  db.ref("privateChats/" + chatId + "/messages")
+  .on("child_added", snap => {
+    let data = snap.val();
+    let id = snap.key;
+
+    let tick = data.seen ? "✔✔" : "✔";
+
+    let div = document.createElement("div");
+
+    div.className = "msg " + (data.user === currentUser ? "myMsg" : "");
+
+    div.innerHTML = `
+      <b>${data.user}</b><br>
+      ${data.text}<br>
+      <small>${tick}</small>
+    `;
+
+    messages.appendChild(div);
+
+    if(data.user !== currentUser) {
+      db.ref("privateChats/" + chatId + "/messages/" + id)
+      .update({ seen: true });
+    }
+
+    messages.scrollTop = messages.scrollHeight;
+  });
+}
+
+// Send Message
+function sendMessage() {
+  let msg = message.value.trim();
+
+  if(msg == "") return;
+
+  let chatId = getChatId(currentUser, currentChatUser);
+
+  db.ref("privateChats/" + chatId + "/messages").push({
+    user: currentUser,
+    text: msg,
+    seen: false
+  });
+
+  message.value = "";
+}
+
+// Remove user on exit
+window.onbeforeunload = function() {
+  if(currentUser != "") {
+    db.ref("users/" + currentUser).remove();
+  }
+};
+</script>
+
+</body>
+</html>
